@@ -4,6 +4,7 @@ import Calculator from "@/components/Calculator";
 import DividendChart from "@/components/DividendChart";
 import CompareToggle from "@/components/CompareToggle";
 import { getDividends, getEps, getPeers, getStock } from "@/lib/query";
+import { LOT, lotPlan } from "@/lib/lot-plan";
 import { dividendDropped, money, pct, pctSigned, yi, yieldTone } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
@@ -34,9 +35,9 @@ export default async function StockPage({ params }: Props) {
   }
   const years = [s.fy3, s.fy2, s.fy1].map((fy) => ({ fy, dps: byYear.get(fy) ?? 0 }));
   const timeline = [...byYear.entries()].sort((a, b) => b[0] - a[0]).slice(0, 10);
-  const latestYield = s.price > 0 ? (s.dps3 / s.price) * 100 : null;
+  const latestYield = s.price && s.price > 0 ? (s.dps3 / s.price) * 100 : null;
   const dropped = dividendDropped(s.dps3, s.dps_avg3);
-  const oneLotAnnual = 100 * s.dps_avg3;
+  const oneLotAnnual = s.dps_avg3 != null ? LOT * s.dps_avg3 : null;
 
   return (
     <>
@@ -287,8 +288,8 @@ export default async function StockPage({ params }: Props) {
               </thead>
               <tbody>
                 {peers.map((p) => {
-                  const shares = Math.floor(10000 / p.price / 100) * 100;
-                  const annual = shares * p.dps_avg3;
+                  const plan = lotPlan(p.price, p.dps_avg3);
+                  const annual = plan.annual ?? 0;
                   return (
                     <tr key={p.code}>
                       <td className="al c-stock">

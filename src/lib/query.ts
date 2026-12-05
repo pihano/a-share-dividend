@@ -1,17 +1,15 @@
 import { getDb } from "./db";
+import { AMOUNT_1W, LOT, lotPlan } from "./lot-plan";
 
 export const PAGE_SIZE = 50;
 
-/** 一手 = 100 股 —— A 股必须整手交易，1 万元能买多少手直接决定实际分红 */
-export const LOT = 100;
-
 export type SortKey = "yield" | "latest" | "annual" | "dps" | "price" | "mcap" | "payout";
 
-const SORT_SQL: Record<SortKey, string> = {
+export const SORT_SQL: Record<SortKey, string> = {
   yield: "m.yield3",
   latest: "(m.dps3 / s.price)",
-  // 1 万元按整手能买到的股数 × 3 年均每股分红。CAST 对正数即向下取整。
-  annual: "(CAST(10000.0 / s.price / 100 AS INTEGER) * 100) * m.dps_avg3",
+  // 与 lotPlan() 共用常量；query.test.ts 对全表校验 SQL 与 JS 结果一致
+  annual: `(CAST(${AMOUNT_1W}.0 / s.price / ${LOT} AS INTEGER) * ${LOT}) * m.dps_avg3`,
   dps: "m.dps_avg3",
   price: "s.price",
   mcap: "s.mcap",
@@ -97,16 +95,18 @@ function buildWhere(f: Filters) {
   return { sql: w.join(" AND "), params: p };
 }
 
+const round2 = (n: number) => Math.round(n * 100) / 100;
+
 function score(r: Row): ScoredRow {
-  const shares = Math.floor(10000 / r.price / LOT) * LOT;
-  const cost = Math.round(shares * r.price * 100) / 100;
+  // BASE_WHERE 保证 price > 0，因此这里 priceUsable 恒为 true
+  const plan = lotPlan(r.price, r.dps_avg3);
   return {
     ...r,
-    shares,
-    cost,
-    rest: Math.round((10000 - cost) * 100) / 100,
-    annual: Math.round(shares * r.dps_avg3 * 100) / 100,
-    annualTheory: Math.round((10000 / r.price) * r.dps_avg3 * 100) / 100,
+    shares: plan.shares,
+    cost: round2(plan.cost),
+    rest: round2(plan.rest),
+    annual: round2(plan.annual ?? 0),
+    annualTheory: round2((AMOUNT_1W / r.price) * r.dps_avg3),
     yieldLatest: Math.round((r.dps3 / r.price) * 10000) / 100,
   };
 }
@@ -166,7 +166,9 @@ export function getIndustries() {
     .all() as { industry: string; n: number }[];
 }
 
-export type StockDetail = Row & {
+export type StockDetail = Omit<Row, "price"> & {
+  /** 允许缺失：stocks.price 可为 NULL，详情/对比页必须处理 */
+  price: number | null;
   updated_at: string;
 };
 

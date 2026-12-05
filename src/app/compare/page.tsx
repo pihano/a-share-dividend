@@ -1,6 +1,7 @@
 import Link from "next/link";
 import CompareClear, { CompareRemove } from "@/components/CompareClear";
 import { getStock } from "@/lib/query";
+import { lotPlan } from "@/lib/lot-plan";
 import { dividendDropped, money, pct, yi, yieldTone } from "@/lib/format";
 import { normalize, type Query } from "@/lib/url";
 
@@ -83,7 +84,7 @@ export default async function ComparePage({ searchParams }: Props) {
                   最新财年股息率
                 </th>
                 {stocks.map((s) => {
-                  const latest = s.price > 0 ? (s.dps3 / s.price) * 100 : null;
+                  const latest = s.price && s.price > 0 ? (s.dps3 / s.price) * 100 : null;
                   const drop = dividendDropped(s.dps3, s.dps_avg3);
                   return (
                     <td key={s.code} className={`num${drop ? " delta drop" : ""}`}>
@@ -98,15 +99,22 @@ export default async function ComparePage({ searchParams }: Props) {
                   1 万元年分红
                 </th>
                 {stocks.map((s) => {
-                  const shares = Math.floor(10000 / s.price / 100) * 100;
-                  const annual = shares * s.dps_avg3;
+                  const plan = lotPlan(s.price, s.dps_avg3);
                   return (
                     <td key={s.code} className="c-dividend">
-                      <span className={`dividend${annual <= 0 ? " is-zero" : ""}`}>
-                        {annual > 0 ? money(annual, 0) : "0"}
-                        <span className="unit">元</span>
-                      </span>
-                      <span className="sub">{shares > 0 ? `${shares} 股` : "买不起一手"}</span>
+                      {plan.annual === null ? (
+                        <span className="muted">—</span>
+                      ) : (
+                        <>
+                          <span className={`dividend${plan.annual <= 0 ? " is-zero" : ""}`}>
+                            {plan.annual > 0 ? money(plan.annual, 0) : "0"}
+                            <span className="unit">元</span>
+                          </span>
+                          <span className="sub">
+                            {plan.priceUsable ? (plan.shares > 0 ? `${plan.shares} 股` : "买不起一手") : "暂无现价"}
+                          </span>
+                        </>
+                      )}
                     </td>
                   );
                 })}
